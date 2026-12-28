@@ -1,5 +1,5 @@
 import { postGuestbookEntry, toggleGuestbookReaction } from "./api.ts";
-import { ALLOWED_REACTIONS, NICK_SWATCHES } from "./data/mock.ts";
+import { ALLOWED_REACTIONS, NICK_SWATCHES } from "./demo/mock.ts";
 import type { GuestbookEntry, GuestbookPayload } from "./types.ts";
 
 function formatDate(iso: string): string {

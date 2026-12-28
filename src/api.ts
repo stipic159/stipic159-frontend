@@ -1,4 +1,4 @@
-import { MOCK_GUESTBOOK, MOCK_HOME } from "./data/mock.ts";
+import { MOCK_GUESTBOOK, MOCK_HOME } from "./demo/mock.ts";
 import type { GuestbookEntry, GuestbookPayload, HomePayload } from "./types.ts";
 
 const env = (import.meta as { env?: { VITE_API_URL?: string; PROD?: boolean } }).env;
