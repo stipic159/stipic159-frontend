@@ -1,0 +1,20 @@
+:root {
+  --bg: #101716;
+  --surface: #151e1d;
+  --surface-deep: #0c1211;
+  --line: #23302e;
+  --line-hover: #354a46;
+
+  --text: #dce4e1;
+  --muted: #8ea19c;
+  --dim: #657873;
+
+  --green: #69b59d;
+  --blue: #70a5c8;
+  --red: #cf7d76;
+
+  --sans: "Golos Text", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --max: 980px;
+}
