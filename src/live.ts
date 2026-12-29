@@ -143,12 +143,26 @@ export function initLive(onSnapshot?: (snap: LiveSnapshot) => void): void {
 
   let listening = false;
   let loadedAudioUrl = "";
+  let pendingMetaHandler: (() => void) | null = null;
   let snapshot: LiveSnapshot | null = null;
   let clockOffsetMs = 0;
   let events: LiveEvent[] = [];
   let source: EventSource | null = null;
   let reconnectTimer: number | null = null;
   let reconnectDelayMs = 1500;
+
+  const clearPendingMeta = () => {
+    if (pendingMetaHandler) {
+      audio.removeEventListener("loadedmetadata", pendingMetaHandler);
+      pendingMetaHandler = null;
+    }
+  };
+
+  audio.addEventListener("error", () => {
+    if (listening && loadedAudioUrl) {
+      setNote("не удалось загрузить аудио потока — пробую снова при обновлении", true);
+    }
+  });
 
   const setNote = (text: string, isError = false) => {
     if (!noteEl) return;
@@ -213,7 +227,11 @@ export function initLive(onSnapshot?: (snap: LiveSnapshot) => void): void {
   const syncAudio = async () => {
     if (!listening) return;
     if (!snapshot || !snapshot.online || !snapshot.track || !snapshot.track.audioUrl) {
+      clearPendingMeta();
       audio.pause();
+      if (snapshot?.online && snapshot.track && !snapshot.track.audioUrl) {
+        loadedAudioUrl = "";
+      }
       setNote(
         snapshot?.online ? "аудио трека ещё загружается на сервер…" : "сейчас ничего не играет",
         false,
@@ -222,16 +240,15 @@ export function initLive(onSnapshot?: (snap: LiveSnapshot) => void): void {
     }
 
     const absUrl = resolveApiUrl(snapshot.track.audioUrl);
-    if (loadedAudioUrl !== absUrl) {
-      loadedAudioUrl = absUrl;
-      audio.src = absUrl;
-      audio.load();
-    }
-
-    const target = expectedPositionSec();
-    const seekToTarget = () => {
+    const shouldPause = snapshot.paused;
+    const seekIfDrifted = () => {
       const desired = expectedPositionSec();
-      if (Number.isFinite(desired) && Math.abs(audio.currentTime - desired) > DRIFT_LIMIT_SEC) {
+      if (
+        Number.isFinite(desired) &&
+        !audio.seeking &&
+        audio.readyState >= 1 &&
+        Math.abs(audio.currentTime - desired) > DRIFT_LIMIT_SEC
+      ) {
         try {
           audio.currentTime = desired;
         } catch {
@@ -239,25 +256,66 @@ export function initLive(onSnapshot?: (snap: LiveSnapshot) => void): void {
         }
       }
     };
-    if (audio.readyState >= 1) {
-      if (Number.isFinite(target) && Math.abs(audio.currentTime - target) > DRIFT_LIMIT_SEC) {
-        seekToTarget();
+    const tryPlay = async () => {
+      if (!listening || !snapshot || !snapshot.online || snapshot.paused) return;
+      if (loadedAudioUrl !== absUrl) return;
+      try {
+        await audio.play();
+        setNote("");
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        setNote("браузер заблокировал автозапуск — нажми «слушать эфир» ещё раз", true);
       }
-    } else {
-      audio.addEventListener("loadedmetadata", seekToTarget, { once: true });
+    };
+
+    if (loadedAudioUrl !== absUrl) {
+      clearPendingMeta();
+      loadedAudioUrl = absUrl;
+      audio.src = absUrl;
+      pendingMetaHandler = () => {
+        pendingMetaHandler = null;
+        if (!listening || loadedAudioUrl !== absUrl) return;
+        seekIfDrifted();
+        if (snapshot && !snapshot.paused) {
+          void tryPlay();
+        }
+      };
+      audio.addEventListener("loadedmetadata", pendingMetaHandler, { once: true });
+      audio.load();
+      if (shouldPause) {
+        audio.pause();
+        setNote("ведущий поставил на паузу");
+      } else {
+        setNote("");
+      }
+      return;
     }
 
-    if (snapshot.paused) {
+    if (audio.readyState >= 1) {
+      clearPendingMeta();
+      seekIfDrifted();
+    } else if (!pendingMetaHandler) {
+      pendingMetaHandler = () => {
+        pendingMetaHandler = null;
+        if (!listening || loadedAudioUrl !== absUrl) return;
+        seekIfDrifted();
+        if (snapshot && !snapshot.paused && audio.paused) {
+          void tryPlay();
+        }
+      };
+      audio.addEventListener("loadedmetadata", pendingMetaHandler, { once: true });
+    }
+
+    if (shouldPause) {
       audio.pause();
       setNote("ведущий поставил на паузу");
       return;
     }
 
-    try {
-      await audio.play();
+    if (audio.paused && !audio.ended) {
+      await tryPlay();
+    } else if (!audio.paused) {
       setNote("");
-    } catch {
-      setNote("браузер заблокировал автозапуск — нажми «слушать эфир» ещё раз", true);
     }
   };
 
@@ -309,15 +367,23 @@ export function initLive(onSnapshot?: (snap: LiveSnapshot) => void): void {
     void syncAudio();
   };
 
+  const pushPresence = async () => {
+    const ok = await updateLivePresence({ id: clientId, nick: currentNick || "anonymous", listening });
+    if (!ok && (!source || source.readyState === EventSource.CLOSED)) {
+      connect();
+    }
+  };
+
   listenBtn.addEventListener("click", () => {
     listening = !listening;
     listenBtn.classList.toggle("is-active", listening);
     listenBtn.textContent = listening ? "отключиться" : "слушать эфир";
     listenBtn.setAttribute("aria-pressed", String(listening));
-    void updateLivePresence({ id: clientId, nick: currentNick || "anonymous", listening });
+    void pushPresence();
     if (listening) {
       void syncAudio();
     } else {
+      clearPendingMeta();
       audio.pause();
       setNote("");
     }
@@ -351,7 +417,7 @@ export function initLive(onSnapshot?: (snap: LiveSnapshot) => void): void {
       saveNick(val);
       if (nickTimer !== null) window.clearTimeout(nickTimer);
       nickTimer = window.setTimeout(() => {
-        void updateLivePresence({ id: clientId, nick: currentNick || "anonymous", listening });
+        void pushPresence();
       }, 450);
     });
   }
@@ -409,6 +475,7 @@ export function initLive(onSnapshot?: (snap: LiveSnapshot) => void): void {
     es.addEventListener("activity", (ev) => {
       try {
         const item = JSON.parse((ev as MessageEvent).data) as LiveEvent;
+        if (events.some((e) => e.id === item.id)) return;
         events.push(item);
         if (events.length > 20) events = events.slice(-20);
         renderEvents();
@@ -429,10 +496,20 @@ export function initLive(onSnapshot?: (snap: LiveSnapshot) => void): void {
     };
   };
 
+  const disconnect = () => {
+    if (reconnectTimer !== null) {
+      window.clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+    }
+    if (source) {
+      source.close();
+      source = null;
+    }
+  };
+
   window.setInterval(renderProgress, 500);
-  window.addEventListener("beforeunload", () => {
-    if (source) source.close();
-  });
+  window.addEventListener("beforeunload", disconnect);
+  window.addEventListener("pagehide", disconnect);
 
   connect();
 }

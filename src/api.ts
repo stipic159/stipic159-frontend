@@ -62,16 +62,17 @@ export async function updateLivePresence(input: {
   id: string;
   nick?: string;
   listening?: boolean;
-}): Promise<void> {
-  if (!API_BASE) return;
+}): Promise<boolean> {
+  if (!API_BASE) return false;
   try {
-    await fetch(`${API_BASE}/api/live/presence`, {
+    const res = await fetch(`${API_BASE}/api/live/presence`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(input),
     });
+    return res.ok;
   } catch {
-    // Non-fatal network drop
+    return false;
   }
 }
 
