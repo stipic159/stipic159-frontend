@@ -92,6 +92,10 @@ export const MOCK_HOME: HomePayload = {
       updatedAt: "2026-12-28T15:00:00.000Z",
     },
   ],
+  settings: {
+    musicEnabled: true,
+    liveEnabled: true,
+  },
   stats: {
     guestbookCount: 2,
     viewsTotal: 0,

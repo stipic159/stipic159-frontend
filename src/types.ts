@@ -66,11 +66,17 @@ export interface GuestbookEntry {
   replies: GuestbookEntry[];
 }
 
+export interface SiteSettings {
+  musicEnabled: boolean;
+  liveEnabled: boolean;
+}
+
 export interface HomePayload {
   profile: Profile;
   projects: Project[];
   music: MusicItem[];
   games: GameItem[];
+  settings?: SiteSettings;
   stats: {
     guestbookCount: number;
     viewsTotal: number;
@@ -150,4 +156,5 @@ export interface LiveSnapshot {
   listeners: LiveListener[];
   listenerCount: number;
   events?: LiveEvent[];
+  disabled?: boolean;
 }

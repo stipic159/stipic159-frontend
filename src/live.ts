@@ -321,6 +321,13 @@ export function initLive(onSnapshot?: (snap: LiveSnapshot) => void): void {
 
   const renderSnapshot = (snap: LiveSnapshot) => {
     snapshot = snap;
+    if (snap.disabled) {
+      clearPendingMeta();
+      audio.pause();
+      if (onSnapshot) onSnapshot(snap);
+      disconnect();
+      return;
+    }
     if (snap.serverTimeMs) {
       clockOffsetMs = snap.serverTimeMs - Date.now();
     }

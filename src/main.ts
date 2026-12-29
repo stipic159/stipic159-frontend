@@ -294,12 +294,15 @@ async function bootstrap(): Promise<void> {
     });
   }
 
-  const [homeRes, gbRes, uploadsRes] = await Promise.all([
+  const [homeRes, gbRes] = await Promise.all([
     fetchHome(),
     fetchGuestbook(),
-    fetchSharedTracks(30),
   ]);
-  const { profile, projects, music, games, stats } = homeRes.data;
+  const { profile, projects, music, games, stats, settings } = homeRes.data;
+  const musicEnabled = settings?.musicEnabled ?? true;
+  const liveEnabled = settings?.liveEnabled ?? true;
+  const uploadsRes = musicEnabled ? await fetchSharedTracks(30) : { items: [], total: 0 };
+
   allProjects = projects;
   viewsTotal = stats.viewsTotal;
 
@@ -307,7 +310,7 @@ async function bootstrap(): Promise<void> {
   setText("intro-title", profile.displayName);
   setText("intro-bio", profile.bio);
   // The profile API uses music:<id> and game:<id> for pinned entries.
-  const song = music.find(item => profile.statusText === `music:${item.id}`);
+  const song = musicEnabled ? music.find(item => profile.statusText === `music:${item.id}`) : undefined;
   const game = games.find(item => profile.statusMood === `game:${item.id}`);
   const favorites = document.querySelector<HTMLElement>(".status-box");
   const updateStatusVisibility = (hasLive: boolean) => {
@@ -316,6 +319,11 @@ async function bootstrap(): Promise<void> {
   updateStatusVisibility(false);
   if (song) showFavorite("mini-music", `${song.artist} — ${song.title}`, song.url);
   if (game) showFavorite("mini-game", game.title);
+
+  const musicSection = document.getElementById("music");
+  if (musicSection) musicSection.hidden = !musicEnabled;
+  const liveSection = document.getElementById("live");
+  if (liveSection) liveSection.hidden = !liveEnabled;
 
   setText("music-count", String(music.length));
   setText("uploads-count", String(uploadsRes.total));
@@ -342,34 +350,45 @@ async function bootstrap(): Promise<void> {
   }
 
   applyFilter();
-  initMusic(music, song);
-  initUploads(uploadsRes.items);
-  initMusicTabs();
+  if (musicEnabled) {
+    initMusic(music, song);
+    initUploads(uploadsRes.items);
+    initMusicTabs();
+  }
   renderGames(pinnedFirst(games, game), game);
   gbController.render(gbRes.data, gbRes.isMock);
 
-  const onLiveSnapshot = (snap: LiveSnapshot) => {
-    const miniLive = document.getElementById("mini-live");
-    if (!miniLive?.parentElement) return;
-    if (snap.online && snap.track) {
-      miniLive.parentElement.hidden = false;
-      const prefix = snap.context.label ? `${snap.context.label} · ` : "";
-      const label = `${prefix}${snap.track.artist} — ${snap.track.title}`;
-      if (snap.track.shareId) {
-        const a = el("a", "", label);
-        a.href = `/t/${encodeURIComponent(snap.track.shareId)}`;
-        miniLive.replaceChildren(a);
-      } else {
-        miniLive.textContent = label;
+  if (liveEnabled) {
+    const onLiveSnapshot = (snap: LiveSnapshot) => {
+      const miniLive = document.getElementById("mini-live");
+      if (!miniLive?.parentElement) return;
+      if (snap.disabled) {
+        if (liveSection) liveSection.hidden = true;
+        miniLive.parentElement.hidden = true;
+        miniLive.textContent = "";
+        updateStatusVisibility(false);
+        return;
       }
-      updateStatusVisibility(true);
-    } else {
-      miniLive.parentElement.hidden = true;
-      miniLive.textContent = "";
-      updateStatusVisibility(false);
-    }
-  };
-  initLive(onLiveSnapshot);
+      if (snap.online && snap.track) {
+        miniLive.parentElement.hidden = false;
+        const prefix = snap.context.label ? `${snap.context.label} · ` : "";
+        const label = `${prefix}${snap.track.artist} — ${snap.track.title}`;
+        if (snap.track.shareId) {
+          const a = el("a", "", label);
+          a.href = `/t/${encodeURIComponent(snap.track.shareId)}`;
+          miniLive.replaceChildren(a);
+        } else {
+          miniLive.textContent = label;
+        }
+        updateStatusVisibility(true);
+      } else {
+        miniLive.parentElement.hidden = true;
+        miniLive.textContent = "";
+        updateStatusVisibility(false);
+      }
+    };
+    initLive(onLiveSnapshot);
+  }
 }
 
 bootstrap();
