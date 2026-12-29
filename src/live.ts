@@ -3,7 +3,37 @@ import type { LiveEvent, LiveListener, LiveSnapshot } from "./types.ts";
 
 const NICK_KEY = "stipic159.live.nick";
 const ID_KEY = "stipic159.live.id";
+const VOLUME_KEY = "stipic159.volume";
+const MUTED_KEY = "stipic159.muted";
 const DRIFT_LIMIT_SEC = 2.0;
+
+function loadVolume(): number {
+  try {
+    const raw = localStorage.getItem(VOLUME_KEY);
+    if (raw === null) return 0.7;
+    const n = Number(raw);
+    return Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0.7;
+  } catch {
+    return 0.7;
+  }
+}
+
+function loadMuted(): boolean {
+  try {
+    return localStorage.getItem(MUTED_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function saveVolumeState(volume: number, muted: boolean): void {
+  try {
+    localStorage.setItem(VOLUME_KEY, String(volume));
+    localStorage.setItem(MUTED_KEY, muted ? "1" : "0");
+  } catch {
+    // ignore storage errors
+  }
+}
 
 function loadOrCreateId(): string {
   try {
@@ -69,10 +99,13 @@ export function initLive(onSnapshot?: (snap: LiveSnapshot) => void): void {
   const contextEl = document.getElementById("live-context");
   const trackEl = document.getElementById("live-track");
   const progressWrap = document.getElementById("live-progress-wrap");
+  const progressBar = document.getElementById("live-progress-bar");
   const progressFill = document.getElementById("live-progress-fill");
   const timeEl = document.getElementById("live-time");
   const listenBtn = document.getElementById("live-listen-btn") as HTMLButtonElement | null;
+  const muteBtn = document.getElementById("live-mute-btn") as HTMLButtonElement | null;
   const volumeEl = document.getElementById("live-volume") as HTMLInputElement | null;
+  const volumeValEl = document.getElementById("live-volume-val");
   const nickInput = document.getElementById("live-nick") as HTMLInputElement | null;
   const noteEl = document.getElementById("live-note");
   const listenersEl = document.getElementById("live-listeners");
@@ -93,7 +126,20 @@ export function initLive(onSnapshot?: (snap: LiveSnapshot) => void): void {
 
   const audio = new Audio();
   audio.preload = "none";
-  audio.volume = volumeEl ? Number(volumeEl.value) : 0.7;
+  let savedVolume = loadVolume();
+  let muted = loadMuted();
+  const applyVolume = () => {
+    audio.volume = muted ? 0 : savedVolume;
+    audio.muted = muted;
+    if (volumeEl) volumeEl.value = String(savedVolume);
+    if (volumeValEl) volumeValEl.textContent = muted ? "0%" : `${Math.round(savedVolume * 100)}%`;
+    if (muteBtn) {
+      muteBtn.textContent = muted ? "тихо" : "звук";
+      muteBtn.classList.toggle("is-muted", muted);
+      muteBtn.setAttribute("aria-pressed", String(muted));
+    }
+  };
+  applyVolume();
 
   let listening = false;
   let loadedAudioUrl = "";
@@ -131,6 +177,7 @@ export function initLive(onSnapshot?: (snap: LiveSnapshot) => void): void {
     progressWrap.hidden = false;
     const pct = dur > 0 ? Math.max(0, Math.min(100, (pos / dur) * 100)) : 0;
     progressFill.style.width = `${pct.toFixed(1)}%`;
+    if (progressBar) progressBar.setAttribute("aria-valuenow", String(Math.round(pct)));
     timeEl.textContent = dur > 0 ? `${fmtTime(pos)} / ${fmtTime(dur)}` : fmtTime(pos);
   };
 
@@ -182,21 +229,22 @@ export function initLive(onSnapshot?: (snap: LiveSnapshot) => void): void {
     }
 
     const target = expectedPositionSec();
-    if (Number.isFinite(target) && Math.abs(audio.currentTime - target) > DRIFT_LIMIT_SEC) {
-      try {
-        audio.currentTime = target;
-      } catch {
-        // Wait for loadedmetadata before seeking
-        const onMeta = () => {
-          audio.removeEventListener("loadedmetadata", onMeta);
-          try {
-            audio.currentTime = expectedPositionSec();
-          } catch {
-            // ignore
-          }
-        };
-        audio.addEventListener("loadedmetadata", onMeta, { once: true });
+    const seekToTarget = () => {
+      const desired = expectedPositionSec();
+      if (Number.isFinite(desired) && Math.abs(audio.currentTime - desired) > DRIFT_LIMIT_SEC) {
+        try {
+          audio.currentTime = desired;
+        } catch {
+          // ignore
+        }
       }
+    };
+    if (audio.readyState >= 1) {
+      if (Number.isFinite(target) && Math.abs(audio.currentTime - target) > DRIFT_LIMIT_SEC) {
+        seekToTarget();
+      }
+    } else {
+      audio.addEventListener("loadedmetadata", seekToTarget, { once: true });
     }
 
     if (snapshot.paused) {
@@ -264,7 +312,7 @@ export function initLive(onSnapshot?: (snap: LiveSnapshot) => void): void {
   listenBtn.addEventListener("click", () => {
     listening = !listening;
     listenBtn.classList.toggle("is-active", listening);
-    listenBtn.textContent = listening ? "выключить звук" : "слушать эфир";
+    listenBtn.textContent = listening ? "отключиться" : "слушать эфир";
     listenBtn.setAttribute("aria-pressed", String(listening));
     void updateLivePresence({ id: clientId, nick: currentNick || "anonymous", listening });
     if (listening) {
@@ -276,8 +324,22 @@ export function initLive(onSnapshot?: (snap: LiveSnapshot) => void): void {
   });
 
   if (volumeEl) {
-    volumeEl.addEventListener("input", () => {
-      audio.volume = Number(volumeEl.value);
+    const onVolumeInput = () => {
+      const next = Math.max(0, Math.min(1, Number(volumeEl.value)));
+      savedVolume = Number.isFinite(next) ? next : 0.7;
+      if (savedVolume > 0 && muted) muted = false;
+      saveVolumeState(savedVolume, muted);
+      applyVolume();
+    };
+    volumeEl.addEventListener("input", onVolumeInput);
+    volumeEl.addEventListener("change", onVolumeInput);
+  }
+
+  if (muteBtn) {
+    muteBtn.addEventListener("click", () => {
+      muted = !muted;
+      saveVolumeState(savedVolume, muted);
+      applyVolume();
     });
   }
 

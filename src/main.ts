@@ -83,9 +83,14 @@ function renderMusic(items: MusicItem[], favorite?: MusicItem): void {
     if (m.url && isWebUrl(m.url)) {
       const a = document.createElement("a");
       a.className = "side-title";
-      a.href = m.url;
-      a.target = "_blank";
-      a.rel = "noopener noreferrer";
+      if (/\/t\/[a-zA-Z0-9_-]{6,32}/.test(m.url)) {
+        a.classList.add("is-local-track");
+        a.href = m.url;
+      } else {
+        a.href = m.url;
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+      }
       a.textContent = text;
       top.appendChild(a);
     } else {
@@ -123,7 +128,7 @@ function renderGames(items: GameItem[], favorite?: GameItem): void {
 }
 
 function isWebUrl(value: string): boolean {
-  return /^https?:\/\//i.test(value);
+  return /^(https?:\/\/|\/t\/)/i.test(value);
 }
 
 function showFavorite(id: string, text: string, url?: string | null): void {
