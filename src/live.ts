@@ -507,6 +507,15 @@ export function initLive(onSnapshot?: (snap: LiveSnapshot) => void): void {
     }
   };
 
+  window.addEventListener("storage", (ev) => {
+    if (ev.key !== NICK_KEY) return;
+    const next = loadNick();
+    if (next === currentNick) return;
+    currentNick = next;
+    if (nickInput) nickInput.value = next;
+    void pushPresence();
+  });
+
   window.setInterval(renderProgress, 500);
   window.addEventListener("beforeunload", disconnect);
   window.addEventListener("pagehide", disconnect);
