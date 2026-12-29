@@ -30,7 +30,11 @@
           <div class="links" id="intro-links"></div>
         </div>
 
-        <dl class="status-box" aria-label="Избранное" hidden>
+        <dl class="status-box" aria-label="Сейчас" hidden>
+          <div class="status-row" hidden>
+            <dt>слушаю сейчас</dt>
+            <dd id="mini-live"></dd>
+          </div>
           <div class="status-row" hidden>
             <dt>любимая песня</dt>
             <dd id="mini-music"></dd>
@@ -103,12 +107,73 @@
         </div>
 
         <aside class="col-side">
+          <section id="live" class="section">
+            <div class="section-head">
+              <h2>эфир</h2>
+              <span class="meta live-badge" id="live-badge">офлайн</span>
+            </div>
+            <div class="live-body">
+              <div class="live-context" id="live-context" hidden></div>
+              <div class="live-track" id="live-track">
+                <span class="side-title live-offline">сейчас эфир выключен</span>
+              </div>
+              <div class="live-progress-wrap" id="live-progress-wrap" hidden>
+                <div class="live-progress" aria-hidden="true">
+                  <div class="live-progress-fill" id="live-progress-fill"></div>
+                </div>
+                <span class="meta" id="live-time">0:00</span>
+              </div>
+              <div class="live-controls">
+                <button
+                  type="button"
+                  class="live-btn"
+                  id="live-listen-btn"
+                  aria-pressed="false"
+                  disabled
+                >
+                  слушать эфир
+                </button>
+                <input
+                  id="live-volume"
+                  class="live-volume"
+                  type="range"
+                  min="0"
+                  max="1"
+                  step="0.05"
+                  value="0.7"
+                  aria-label="Громкость эфира"
+                />
+              </div>
+              <div class="live-nick-row">
+                <input
+                  id="live-nick"
+                  class="live-nick"
+                  type="text"
+                  maxlength="32"
+                  placeholder="ник в эфире (anonymous)"
+                  autocomplete="nickname"
+                />
+              </div>
+              <div class="live-note meta" id="live-note" hidden></div>
+              <div class="live-listeners meta" id="live-listeners">в эфире: 0</div>
+              <ul class="live-events" id="live-events" hidden></ul>
+            </div>
+          </section>
+
           <section id="music" class="section">
             <div class="section-head">
               <h2>музыка</h2>
-              <span class="meta" id="music-count">0</span>
+              <div class="filters" id="music-tabs" role="tablist" aria-label="Раздел музыки">
+                <button class="filter-link is-active" type="button" role="tab" aria-selected="true" data-music-tab="favorites">
+                  подборка <span id="music-count">0</span>
+                </button>
+                <button class="filter-link" type="button" role="tab" aria-selected="false" data-music-tab="uploads">
+                  на сервере <span id="uploads-count">0</span>
+                </button>
+              </div>
             </div>
             <ul class="side-list" id="music-list"></ul>
+            <ul class="side-list" id="uploads-list" hidden></ul>
             <button type="button" id="more-music" aria-controls="music-list" aria-expanded="false" hidden>
               все треки
             </button>

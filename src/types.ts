@@ -82,3 +82,72 @@ export interface GuestbookPayload {
   totalRoots: number;
   allowedReactions: string[];
 }
+
+export interface SharedTrackItem {
+  id: string;
+  title: string;
+  artist: string;
+  album: string;
+  durationSec: number;
+  sourceUrl: string | null;
+  audioUrl: string | null;
+  coverUrl: string | null;
+  pageUrl: string;
+  codec: string | null;
+  audioSize: number;
+  origin: "share" | "live";
+  pinned: boolean;
+  playCount: number;
+  createdAt: string;
+}
+
+export interface SharedTracksPayload {
+  items: SharedTrackItem[];
+  total: number;
+}
+
+export interface LiveContext {
+  kind: "wave" | "playlist" | "album" | "artist" | "collection" | "unknown";
+  stationId: string | null;
+  label: string | null;
+  seeds: string[];
+}
+
+export interface LiveTrack {
+  yandexId: string | null;
+  shareId: string | null;
+  audioUrl: string | null;
+  coverUrl: string | null;
+  sourceUrl: string | null;
+  title: string;
+  artist: string;
+  album: string;
+  durationSec: number;
+}
+
+export interface LiveListener {
+  id: string;
+  nick: string;
+  listening: boolean;
+  joinedAtMs: number;
+}
+
+export interface LiveEvent {
+  id: number;
+  type: "join" | "leave" | "track" | "wave" | "offline";
+  text: string;
+  ts: number;
+}
+
+export interface LiveSnapshot {
+  online: boolean;
+  paused: boolean;
+  positionMs: number;
+  updatedAtMs: number;
+  serverTimeMs: number;
+  context: LiveContext;
+  track: LiveTrack | null;
+  listeners: LiveListener[];
+  listenerCount: number;
+  events?: LiveEvent[];
+}

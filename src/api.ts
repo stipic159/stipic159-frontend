@@ -1,5 +1,11 @@
 import { MOCK_GUESTBOOK, MOCK_HOME } from "./demo/mock.ts";
-import type { GuestbookEntry, GuestbookPayload, HomePayload } from "./types.ts";
+import type {
+  GuestbookEntry,
+  GuestbookPayload,
+  HomePayload,
+  LiveSnapshot,
+  SharedTracksPayload,
+} from "./types.ts";
 
 const env = (import.meta as { env?: { VITE_API_URL?: string; PROD?: boolean } }).env;
 const configured = env?.VITE_API_URL?.trim();
@@ -8,6 +14,65 @@ const API_BASE = RAW_BASE.trim().replace(/\/+$/, "");
 
 export function hasConfiguredApi(): boolean {
   return API_BASE.length > 0;
+}
+
+export function resolveApiUrl(path: string): string {
+  if (!path) return "";
+  if (/^https?:\/\//i.test(path)) return path;
+  return `${API_BASE}${path.startsWith("/") ? path : `/${path}`}`;
+}
+
+export function getLiveStreamUrl(params: { id: string; nick: string; listening: boolean }): string | null {
+  if (!API_BASE) return null;
+  const qs = new URLSearchParams({
+    id: params.id,
+    nick: params.nick,
+    listening: params.listening ? "1" : "0",
+  });
+  return `${API_BASE}/api/live/stream?${qs.toString()}`;
+}
+
+export async function fetchSharedTracks(limit = 30): Promise<SharedTracksPayload> {
+  if (!API_BASE) return { items: [], total: 0 };
+  try {
+    const res = await fetch(`${API_BASE}/api/tracks?limit=${encodeURIComponent(String(limit))}`, {
+      headers: { Accept: "application/json" },
+    });
+    if (!res.ok) return { items: [], total: 0 };
+    return (await res.json()) as SharedTracksPayload;
+  } catch {
+    return { items: [], total: 0 };
+  }
+}
+
+export async function fetchLive(): Promise<LiveSnapshot | null> {
+  if (!API_BASE) return null;
+  try {
+    const res = await fetch(`${API_BASE}/api/live`, {
+      headers: { Accept: "application/json" },
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as LiveSnapshot;
+  } catch {
+    return null;
+  }
+}
+
+export async function updateLivePresence(input: {
+  id: string;
+  nick?: string;
+  listening?: boolean;
+}): Promise<void> {
+  if (!API_BASE) return;
+  try {
+    await fetch(`${API_BASE}/api/live/presence`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+    });
+  } catch {
+    // Non-fatal network drop
+  }
 }
 
 export async function fetchHome(): Promise<{ data: HomePayload; isMock: boolean }> {

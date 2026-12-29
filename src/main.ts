@@ -1,6 +1,7 @@
-import { fetchGuestbook, fetchHome, hasConfiguredApi } from "./api.ts";
+import { fetchGuestbook, fetchHome, fetchSharedTracks, hasConfiguredApi } from "./api.ts";
 import { initGuestbook } from "./guestbook.ts";
-import type { GameItem, GameStatus, MusicItem, Project } from "./types.ts";
+import { initLive } from "./live.ts";
+import type { GameItem, GameStatus, LiveSnapshot, MusicItem, Project, SharedTrackItem } from "./types.ts";
 
 type Filter = "all" | "opensource" | "private";
 
@@ -144,14 +145,77 @@ function pinnedFirst<T>(items: T[], favorite?: T): T[] {
   return favorite ? [favorite, ...items.filter(item => item !== favorite)] : items;
 }
 
+function fmtDuration(sec: number): string {
+  if (!Number.isFinite(sec) || sec <= 0) return "";
+  const total = Math.round(sec);
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+}
+
+function renderSharedTracks(items: SharedTrackItem[]): void {
+  const list = document.getElementById("uploads-list");
+  if (!list) return;
+  list.replaceChildren();
+
+  if (items.length === 0) {
+    list.appendChild(el("li", "empty", "пока нет загруженных треков"));
+    return;
+  }
+
+  for (const t of items) {
+    const li = el("li", "side-item");
+    if (t.pinned) li.classList.add("favorite");
+    const top = el("div", "side-top");
+    const a = el("a", "side-title", `${t.artist} — ${t.title}`);
+    a.href = t.pageUrl;
+    top.appendChild(a);
+    const dur = fmtDuration(t.durationSec);
+    if (dur) top.appendChild(el("span", "side-tag", dur));
+    li.appendChild(top);
+    const meta = [
+      t.origin === "share" ? "share" : "эфир",
+      t.codec ? t.codec.toUpperCase() : "",
+      t.playCount > 0 ? `${t.playCount} просл.` : "",
+    ].filter(Boolean).join(" · ");
+    if (meta) li.appendChild(el("span", "side-note meta", meta));
+    list.appendChild(li);
+  }
+}
+
+function initMusicTabs(): void {
+  const tabs = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-music-tab]"));
+  const favList = document.getElementById("music-list");
+  const upList = document.getElementById("uploads-list");
+  const moreBtn = document.getElementById("more-music");
+  if (!tabs.length || !favList || !upList) return;
+
+  for (const tab of tabs) {
+    tab.addEventListener("click", () => {
+      const target = tab.dataset.musicTab;
+      const showUploads = target === "uploads";
+      for (const b of tabs) {
+        const active = b === tab;
+        b.classList.toggle("is-active", active);
+        b.setAttribute("aria-selected", String(active));
+      }
+      favList.hidden = showUploads;
+      upList.hidden = !showUploads;
+      if (moreBtn) {
+        moreBtn.hidden = showUploads || favList.children.length === 0 || moreBtn.dataset.needed !== "1";
+      }
+    });
+  }
+}
+
 function initMusic(items: MusicItem[], favorite?: MusicItem): void {
   const ordered = pinnedFirst(items, favorite);
   const limit = 6;
   const more = document.getElementById("more-music");
   if (!more || ordered.length <= limit) {
+    if (more) more.dataset.needed = "0";
     renderMusic(ordered, favorite);
     return;
   }
+  more.dataset.needed = "1";
   more.hidden = false;
   const render = (expanded: boolean) => {
     renderMusic(expanded ? ordered : ordered.slice(0, limit), favorite);
@@ -201,7 +265,11 @@ async function bootstrap(): Promise<void> {
     });
   }
 
-  const [homeRes, gbRes] = await Promise.all([fetchHome(), fetchGuestbook()]);
+  const [homeRes, gbRes, uploadsRes] = await Promise.all([
+    fetchHome(),
+    fetchGuestbook(),
+    fetchSharedTracks(30),
+  ]);
   const { profile, projects, music, games, stats } = homeRes.data;
   allProjects = projects;
   viewsTotal = stats.viewsTotal;
@@ -213,11 +281,15 @@ async function bootstrap(): Promise<void> {
   const song = music.find(item => profile.statusText === `music:${item.id}`);
   const game = games.find(item => profile.statusMood === `game:${item.id}`);
   const favorites = document.querySelector<HTMLElement>(".status-box");
-  if (favorites) favorites.hidden = !song && !game;
+  const updateStatusVisibility = (hasLive: boolean) => {
+    if (favorites) favorites.hidden = !hasLive && !song && !game;
+  };
+  updateStatusVisibility(false);
   if (song) showFavorite("mini-music", `${song.artist} — ${song.title}`, song.url);
   if (game) showFavorite("mini-game", game.title);
 
   setText("music-count", String(music.length));
+  setText("uploads-count", String(uploadsRes.total));
   setText("games-count", String(games.length));
 
   const linksEl = document.getElementById("intro-links");
@@ -242,8 +314,33 @@ async function bootstrap(): Promise<void> {
 
   applyFilter();
   initMusic(music, song);
+  renderSharedTracks(uploadsRes.items);
+  initMusicTabs();
   renderGames(pinnedFirst(games, game), game);
   gbController.render(gbRes.data, gbRes.isMock);
+
+  const onLiveSnapshot = (snap: LiveSnapshot) => {
+    const miniLive = document.getElementById("mini-live");
+    if (!miniLive?.parentElement) return;
+    if (snap.online && snap.track) {
+      miniLive.parentElement.hidden = false;
+      const prefix = snap.context.label ? `${snap.context.label} · ` : "";
+      const label = `${prefix}${snap.track.artist} — ${snap.track.title}`;
+      if (snap.track.shareId) {
+        const a = el("a", "", label);
+        a.href = `/t/${encodeURIComponent(snap.track.shareId)}`;
+        miniLive.replaceChildren(a);
+      } else {
+        miniLive.textContent = label;
+      }
+      updateStatusVisibility(true);
+    } else {
+      miniLive.parentElement.hidden = true;
+      miniLive.textContent = "";
+      updateStatusVisibility(false);
+    }
+  };
+  initLive(onLiveSnapshot);
 }
 
 bootstrap();
