@@ -641,10 +641,12 @@ h2 {
 [hidden] { display: none !important; }
 .status-row dd a { color: inherit; text-decoration: none; }
 .status-row dd a:hover,
-#more-music:hover { text-decoration: underline; text-underline-offset: 4px; }
+#more-music:hover,
+#more-uploads:hover { text-decoration: underline; text-underline-offset: 4px; }
 .favorite .side-title::before { content: "★ "; color: var(--green); font-size: .85em; }
 
-#more-music {
+#more-music,
+#more-uploads {
   color: #81c6b0;
   background: none;
   border: 0;

@@ -190,7 +190,8 @@ function initMusicTabs(): void {
   const tabs = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-music-tab]"));
   const favList = document.getElementById("music-list");
   const upList = document.getElementById("uploads-list");
-  const moreBtn = document.getElementById("more-music");
+  const moreMusic = document.getElementById("more-music");
+  const moreUploads = document.getElementById("more-uploads");
   if (!tabs.length || !favList || !upList) return;
 
   for (const tab of tabs) {
@@ -204,31 +205,54 @@ function initMusicTabs(): void {
       }
       favList.hidden = showUploads;
       upList.hidden = !showUploads;
-      if (moreBtn) {
-        moreBtn.hidden = showUploads || favList.children.length === 0 || moreBtn.dataset.needed !== "1";
+      if (moreMusic) {
+        moreMusic.hidden = showUploads || moreMusic.dataset.needed !== "1";
+      }
+      if (moreUploads) {
+        moreUploads.hidden = !showUploads || moreUploads.dataset.needed !== "1";
       }
     });
   }
 }
 
-function initMusic(items: MusicItem[], favorite?: MusicItem): void {
-  const ordered = pinnedFirst(items, favorite);
+function initCollapsible(
+  items: unknown[],
+  buttonId: string,
+  renderSlice: (expanded: boolean) => void,
+  startHidden = false,
+): void {
   const limit = 6;
-  const more = document.getElementById("more-music");
-  if (!more || ordered.length <= limit) {
-    if (more) more.dataset.needed = "0";
-    renderMusic(ordered, favorite);
+  const more = document.getElementById(buttonId);
+  if (!more || items.length <= limit) {
+    if (more) {
+      more.dataset.needed = "0";
+      more.hidden = true;
+    }
+    renderSlice(true);
     return;
   }
   more.dataset.needed = "1";
-  more.hidden = false;
-  const render = (expanded: boolean) => {
-    renderMusic(expanded ? ordered : ordered.slice(0, limit), favorite);
+  more.hidden = startHidden;
+  const update = (expanded: boolean) => {
+    renderSlice(expanded);
     more.setAttribute("aria-expanded", String(expanded));
-    more.textContent = expanded ? "свернуть" : `все треки (${ordered.length})`;
+    more.textContent = expanded ? "свернуть" : `все треки (${items.length})`;
   };
-  more.addEventListener("click", () => render(more.getAttribute("aria-expanded") !== "true"));
-  render(false);
+  more.addEventListener("click", () => update(more.getAttribute("aria-expanded") !== "true"));
+  update(false);
+}
+
+function initMusic(items: MusicItem[], favorite?: MusicItem): void {
+  const ordered = pinnedFirst(items, favorite);
+  initCollapsible(ordered, "more-music", (expanded) => {
+    renderMusic(expanded ? ordered : ordered.slice(0, 6), favorite);
+  });
+}
+
+function initUploads(items: SharedTrackItem[]): void {
+  initCollapsible(items, "more-uploads", (expanded) => {
+    renderSharedTracks(expanded ? items : items.slice(0, 6));
+  }, true);
 }
 
 async function bootstrap(): Promise<void> {
@@ -319,7 +343,7 @@ async function bootstrap(): Promise<void> {
 
   applyFilter();
   initMusic(music, song);
-  renderSharedTracks(uploadsRes.items);
+  initUploads(uploadsRes.items);
   initMusicTabs();
   renderGames(pinnedFirst(games, game), game);
   gbController.render(gbRes.data, gbRes.isMock);
